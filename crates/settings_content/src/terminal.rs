@@ -236,6 +236,40 @@ pub struct TerminalSettingsContent {
     ///
     /// Default: "off"
     pub bell: Option<TerminalBell>,
+    /// When to prompt for confirmation before closing a terminal tab.
+    ///
+    /// - "never": close silently (legacy behavior)
+    /// - "if_process_running": prompt only when a non-shell foreground
+    ///   process is running (e.g. ssh, vim, a build, an agent session)
+    /// - "always": prompt on every close
+    ///
+    /// Default: "if_process_running"
+    pub confirm_close: Option<TerminalConfirmClose>,
+}
+
+#[derive(
+    Copy,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    MergeFrom,
+    strum::VariantArray,
+    strum::VariantNames,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum TerminalConfirmClose {
+    /// Never prompt before closing a terminal tab.
+    Never,
+    /// Prompt only when a non-shell foreground process is running.
+    #[default]
+    IfProcessRunning,
+    /// Always prompt before closing a terminal tab.
+    Always,
 }
 
 crate::fallible_options::flattened_deserialize!(TerminalSettingsContent {
@@ -245,7 +279,7 @@ crate::fallible_options::flattened_deserialize!(TerminalSettingsContent {
         cursor_shape, blinking, alternate_scroll, option_as_meta, copy_on_select,
         keep_selection_on_copy, open_links_in_mouse_mode, button, dock, starts_open, flexible,
         default_width, default_height, max_scroll_history_lines, scroll_multiplier, toolbar,
-        scrollbar, minimum_contrast, show_count_badge, bell,
+        scrollbar, minimum_contrast, show_count_badge, bell, confirm_close,
     },
     defaults: {},
 });
