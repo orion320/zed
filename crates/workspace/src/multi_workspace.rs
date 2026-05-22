@@ -30,7 +30,9 @@ use crate::{
     CloseIntent, CloseWindow, DockPosition, Event as WorkspaceEvent, Item, ModalView, OpenMode,
     OpenOptions, OpenVisible, Panel, Workspace, WorkspaceId,
     client_side_decorations_with_rounded_corners, persistence::model::MultiWorkspaceState,
+    quit_confirm_modal::{QuitConfirmModal, labels_for_multi_workspace},
 };
+use futures::channel::oneshot;
 
 actions!(
     multi_workspace,
@@ -611,7 +613,25 @@ impl MultiWorkspace {
             log::error!("cannot close a window whose root is not a MultiWorkspace");
             return;
         };
-        cx.spawn(async move |_, cx| {
+        cx.spawn(async move |this, cx| {
+            // Type-Y gate for any item with in-flight work (terminals running
+            // claude, ssh, vim, builds, etc.) before this window is torn down.
+            // Mirrors the gate in `zed::quit`; the two paths share no other code.
+            let running = this.update(cx, |multi_workspace, cx| {
+                labels_for_multi_workspace(multi_workspace, cx)
+            })?;
+            if !running.is_empty() {
+                let (tx, rx) = oneshot::channel();
+                window_handle.update(cx, |multi_workspace, window, cx| {
+                    multi_workspace.toggle_modal(window, cx, |_window, cx| {
+                        QuitConfirmModal::new(running, tx, cx)
+                    });
+                })?;
+                if !rx.await.unwrap_or(false) {
+                    return anyhow::Ok(());
+                }
+            }
+
             if !crate::prepare_window_to_close(window_handle, CloseIntent::CloseWindow, cx)
                 .await
                 .context("preparing the window to close")?
